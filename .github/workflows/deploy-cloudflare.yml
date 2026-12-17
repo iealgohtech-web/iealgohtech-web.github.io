@@ -1,0 +1,31 @@
+name: Deploy to Cloudflare Pages
+
+# push 到 main 时，自动把仓库根目录的静态站点直传到 Cloudflare Pages 项目 ai-intel。
+# 与 GitHub Pages 共用同一份 index.html，一次 push 两站同时更新。
+# 依赖仓库 Secrets：CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cf-pages-ai-intel
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy . --project-name=ai-intel --branch=main --commit-dirty=true
