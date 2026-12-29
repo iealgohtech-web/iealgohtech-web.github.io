@@ -32,8 +32,12 @@
   .mbtn.active{background:linear-gradient(90deg,var(--accent),var(--accent2));border-color:transparent;color:#fff}
   .mcount{font-size:10px;border-radius:999px;background:rgba(255,255,255,.14);padding:1px 5px;line-height:1.4}
   #top h1{font-size:15px;margin:0 0 10px}
-  body.module-projects .tabs,body.module-projects #theme{display:none}
+  body.module-projects .tabs{display:none}
   body.module-projects #search{margin-bottom:0}
+  .filter-bar{margin:12px 0 4px;flex-wrap:wrap}
+  .filter-bar .tab{padding:5px 10px;font-size:12px}
+  .filter-bar .chip{cursor:default}
+  .tcard.is-active{outline:2px solid rgba(79,157,255,.55);outline-offset:1px}
   .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
   .tab{background:var(--side2);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:7px 6px;font-size:12px;cursor:pointer;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tab:hover{color:var(--txt)}
@@ -355,7 +359,7 @@ const THEMES = JSON.parse(document.getElementById('themes').textContent);
 const NAV = JSON.parse(document.getElementById('nav').textContent);
 const PROGRESS = JSON.parse(document.getElementById('progress').textContent);
 const PROJECTS = JSON.parse(document.getElementById('projects').textContent);
-const BUILD_ID = '20261229112350';
+const BUILD_ID = '20261229124946';
 const DOC_CHUNK_SIZE = 20;
 const DOC_BASE = 'assets/docs';
 const SEARCH_ASSET = 'assets/search.' + BUILD_ID + '.js';
@@ -391,7 +395,7 @@ let mode = 'overview';
 let current = null;
 let coGroup = '__all__';   // 赛道筛选
 let coFilter = '__all__';  // 单家公司聚焦
-let themeSel = null;
+let themeSel = '__all__';
 let entSel = null;
 let projectStatus = '__all__';
 let projectKind = '__all__';
@@ -489,11 +493,120 @@ function cleanTitle(t){
   return s.length>=4 ? s : '';
 }
 function qstr(){ return searchEl.value.trim().toLowerCase(); }
-function themeOK(k){ const th=themeEl.value; return th==='__all__' || th===k; }
+function activeTheme(){
+  const v = themeEl ? themeEl.value : '__all__';
+  return (!v || v==='__all__') ? null : v;
+}
+function themeOK(k){ const th=activeTheme(); return !th || th===k; }
+function themeLabel(key){
+  if(!key || key==='__all__') return '全部主题';
+  return tLabel(key);
+}
+const THEME_TEXT_ALIASES = {
+  'ai-frontier': ['大模型','多模态','智能体','agent','llm','推理','世界模型','aigc','对话模型','基座模型'],
+  'ai-hardware': ['芯片','算力','加速器','gpu','asic','hbm','cpo','光模块','硅光','存储','封装','晶圆','服务器','液冷','800v'],
+  robotics: ['机器人','人形','具身','灵巧手','机械臂','运动控制','vla','sim2real','自动驾驶'],
+  'bci-medical-ai': ['脑机','神经接口','电极','视觉假体','皮层','医学ai','医疗ai','影像ai','手术机器人','神经外科'],
+  'machine-vision': ['机器视觉','视觉模型','图像识别','目标检测','图像分割','三维重建','点云','nerf','高斯泼溅','工业质检','缺陷检测','视频理解'],
+  'antenna-tech': ['天线','射频','毫米波','太赫兹','6g','5g','ris','智能超表面','相控阵','卫星通信','基站'],
+  'bigtech-news': ['大厂','科技公司','云厂商','并购','战略合作','监管','芯片布局','ceo','首席执行官'],
+  vibecoding: ['编程','代码','开发者','编程智能体','ai ide','cursor','copilot','devin','codex','claude code','vibe coding','测试修复'],
+  startups: ['融资','估值','独角兽','初创','一级市场','创业公司','投资','seed','a轮','b轮']
+};
+function themeTextMatches(text, key){
+  if(!key) return true;
+  const hay = String(text||'').toLowerCase();
+  if(hay.includes(key.toLowerCase()) || hay.includes(tLabel(key).toLowerCase().replace(/（.*?）/g,''))) return true;
+  return (THEME_TEXT_ALIASES[key]||[]).some(w=>hay.includes(String(w).toLowerCase()));
+}
+function recordThemeMatches(record, key){
+  if(!key) return true;
+  if(!record || typeof record!=='object') return false;
+  const text = Object.keys(record)
+    .filter(k=>!k.startsWith('_'))
+    .map(k=>`${k} ${record[k]}`).join(' ');
+  return themeTextMatches(text, key);
+}
+let entityThemeMap = null;
+function entityDocMentionsTheme(name, key){
+  const n = String(name||'').trim().toLowerCase();
+  if(n.length<2) return false;
+  return DATA.some(d=>d.theme===key && Object.keys(d).some(k=>{
+    if(k==='id') return false;
+    const v = d[k];
+    if(typeof v==='string') return v.toLowerCase().includes(n);
+    if(Array.isArray(v)) return v.some(x=>String(x||'').toLowerCase().includes(n));
+    return false;
+  }));
+}
+function buildEntityThemeMap(){
+  if(entityThemeMap) return entityThemeMap;
+  entityThemeMap = new Map();
+  for(const e of (ENTITIES||[])){
+    const name = String(e.name||'').trim();
+    const set = new Set((e.themes||[]).filter(Boolean));
+    for(const t of (THEME_LIST||[])){
+      if(set.has(t.key)) continue;
+      if(recordThemeMatches(e,t.key) || entityDocMentionsTheme(name,t.key)) set.add(t.key);
+    }
+    entityThemeMap.set(name.toLowerCase(), set);
+  }
+  return entityThemeMap;
+}
+function entityThemesForName(name){
+  const n = String(name||'').trim().toLowerCase();
+  if(!n) return new Set();
+  const map = buildEntityThemeMap();
+  if(map.has(n)) return new Set(map.get(n));
+  // 公司名可能是别名/简称：再做一次包含关系匹配。
+  const out = new Set();
+  for(const [en,set] of map.entries()){
+    if(en.length>=3 && (n.includes(en) || en.includes(n))) set.forEach(k=>out.add(k));
+  }
+  return out;
+}
+function entityMatchesTheme(e,key){
+  if(!key) return true;
+  const set = buildEntityThemeMap().get(String(e.name||'').trim().toLowerCase());
+  return !!(set && set.has(key));
+}
+function companyThemeMatches(name, key){
+  if(!key) return true;
+  if(entityThemesForName(name).has(key)) return true;
+  const models = (typeof coModels==='function' ? coModels(name) : []);
+  const events = (typeof coEvents==='function' ? coEvents(name) : []);
+  return models.some(m=>recordThemeMatches(m,key)) || events.some(t=>recordThemeMatches(t,key));
+}
+function startupThemeMatches(s, key){
+  if(!key) return true;
+  if(entityThemesForName(pGet(s,['公司','名称'])).has(key)) return true;
+  return recordThemeMatches(s,key);
+}
+function visibleEntities(){
+  const th = activeTheme();
+  return (ENTITIES||[]).filter(e=>entityMatchesTheme(e,th));
+}
+function themeFilterBar(key, extraClass=''){
+  if(!key) return '';
+  return `<div class="chips filter-bar ${extraClass}">
+    <span class="chip on">主题筛选：${pEsc(themeLabel(key))}</span>
+    <button class="tab" type="button" data-clear-theme>清除主题筛选</button>
+  </div>`;
+}
+function bindClearTheme(scope){
+  (scope||contentEl).querySelectorAll('[data-clear-theme]').forEach(btn=>{
+    btn.onclick = ev=>{
+      ev.preventDefault();
+      themeEl.value='__all__';
+      themeEl.onchange();
+    };
+  });
+}
 function kpiRow(arr){ return '<div class="kpis">'+arr.map(k=>`<div class="kpi"><b>${k.n}</b><span>${k.t}</span></div>`).join('')+'</div>'; }
 
-function themeStats(){
-  return THEME_LIST.map(t=>{
+function themeStats(themeKey){
+  const key = themeKey || activeTheme();
+  return THEME_LIST.filter(t=>!key || t.key===key).map(t=>{
     const docs = DATA.filter(d=>d.theme===t.key);
     const daily = docs.filter(d=>d.kind==='daily');
     const days = Array.from(new Set(daily.map(d=>d.key))).sort();
@@ -506,17 +619,18 @@ function themeStats(){
       title: lastDoc ? (lastDoc.headline || cleanTitle(lastDoc.title) || '本期为采集+解读合集，点开读全文') : '', id: lastDoc ? lastDoc.id : 0,
       S: sigs.filter(s=>s.level==='S').length,
       A: sigs.filter(s=>s.level==='A').length,
-      ents: ENTITIES.filter(e=>e.themes.indexOf(t.key)>=0).length
+      ents: ENTITIES.filter(e=>entityMatchesTheme(e,t.key)).length
     };
   });
 }
 
 // ---------------- 公司维度 ----------------
 function allCompanies(){
+  const key = activeTheme();
   const s = new Set();
   (PROGRESS.models||[]).forEach(m=>{ if(m['公司']) s.add(m['公司']); });
   (PROGRESS.timeline||[]).forEach(t=>{ if(t['公司']) s.add(t['公司']); });
-  return Array.from(s);
+  return Array.from(s).filter(c=>companyThemeMatches(c,key));
 }
 function coGroups(){
   const all = allCompanies(), used = {}, out = [];
@@ -570,9 +684,9 @@ function suVal(s){ return valNum(pGet(s,['估值（美元口径）','投后估�
 function suSorted(){
   return (PROGRESS.startups||[]).slice().sort((a,b)=>suVal(b)-suVal(a));
 }
-function suSectors(){
+function suSectors(rows){
   const m = {};
-  for(const s of suSorted()){ const k = pGet(s,['赛道'])||'其他赛道'; (m[k]=m[k]||[]).push(s); }
+  for(const s of (rows || suSorted())){ const k = pGet(s,['赛道'])||'其他赛道'; (m[k]=m[k]||[]).push(s); }
   return Object.keys(m).map(k=>({name:k, rows:m[k]}));
 }
 function startupsByTier(){
@@ -638,28 +752,36 @@ function laneBlock(tl){
 // ---------------- 01 总览 ----------------
 function renderOverview(){
   const P = PROGRESS||{};
-  const st = themeStats();
+  const th = activeTheme();
+  const visibleData = DATA.filter(d=>themeOK(d.theme));
+  const st = themeStats(th);
   const comps = allCompanies();
-  const days = Array.from(new Set(DATA.filter(d=>d.kind==='daily').map(d=>d.key))).sort();
-  const S = SIGNALS.filter(s=>s.level==='S').length, A = SIGNALS.filter(s=>s.level==='A').length;
-  const newest = (P.timeline||[])[0];
+  const days = Array.from(new Set(visibleData.filter(d=>d.kind==='daily').map(d=>d.key))).sort();
+  const visibleModels = (P.models||[]).filter(m=>companyThemeMatches(m['公司'],th) || recordThemeMatches(m,th));
+  const visibleEvents = (P.timeline||[]).filter(t=>companyThemeMatches(t['公司'],th) || recordThemeMatches(t,th));
+  const visibleStartups = (P.startups||[]).filter(s=>startupThemeMatches(s,th));
+  const visibleTrends = (P.trends||[]).filter(t=>recordThemeMatches(t,th));
+  const visibleWatch = (P.watch||[]).filter(w=>recordThemeMatches(w,th));
+  const S = SIGNALS.filter(s=>(!th || s.theme===th) && s.level==='S').length;
+  const A = SIGNALS.filter(s=>(!th || s.theme===th) && s.level==='A').length;
+  const newest = visibleEvents.slice().sort((a,b)=>(b['日期']||'')<(a['日期']||'')?-1:1)[0];
 
-  let lede = `档案更新于 ${pEsc(P.date||'—')}。在册 ${comps.length} 家厂商、${(P.models||[]).length} 条旗舰状态、${(P.timeline||[]).length} 条进展事件；` +
-    `${THEME_LIST.length} 个主题累计 ${DATA.length} 篇简报，覆盖 ${days.length} 个采集日（最近一天 ${pEsc(days[days.length-1]||'—')}），高信号 ${S} 条 S / ${A} 条 A。`;
+  let lede = `档案更新于 ${pEsc(P.date||'—')}。${th?`当前聚焦「${pEsc(themeLabel(th))}」，`:'全站'}在册 ${comps.length} 家厂商、${visibleModels.length} 条旗舰状态、${visibleEvents.length} 条进展事件；` +
+    `${st.length} 个主题累计 ${visibleData.length} 篇简报，覆盖 ${days.length} 个采集日（最近一天 ${pEsc(days[days.length-1]||'—')}），高信号 ${S} 条 S / ${A} 条 A。`;
   if(newest) lede += ` 最近一次模型动作：${pEsc(newest['日期'])} ${pEsc(newest['公司'])}「${pEsc(newest['事件'])}」。`;
 
   const kpis = kpiRow([
     {n: comps.length, t:'在册厂商'},
-    {n: (P.models||[]).length, t:'旗舰状态'},
-    {n: (P.timeline||[]).length, t:'进展事件'},
-    {n: (P.startups||[]).length, t:'潜力公司'},
-    {n: (P.trends||[]).length, t:'趋势判断'},
-    {n: DATA.length, t:'情报篇数'},
+    {n: visibleModels.length, t:'旗舰状态'},
+    {n: visibleEvents.length, t:'进展事件'},
+    {n: visibleStartups.length, t:'潜力公司'},
+    {n: visibleTrends.length, t:'趋势判断'},
+    {n: visibleData.length, t:'情报篇数'},
   ]);
 
   // 结论 = 趋势判断的第一条证据，不另造结论
   let concl = '';
-  const tr = (P.trends||[]).slice(0,3);
+  const tr = visibleTrends.slice(0,3);
   tr.forEach((t,i)=>{
     const ev = (t.points||[]).filter(p=>p.kind==='证据')[0] || (t.points||[])[0];
     concl += `<div class="conc"><div class="n">判断 0${i+1}</div><h3>${pEsc(t.title)}</h3>` +
@@ -670,7 +792,7 @@ function renderOverview(){
   // 主题态势
   let tcards = '';
   for(const t of st){
-    tcards += `<div class="tcard" data-theme="${t.key}">
+    tcards += `<div class="tcard${th?' is-active':''}" data-theme="${t.key}">
       <div class="th"><b>${pEsc(t.label)}</b><span>· ${t.docs} 篇</span></div>
       <div class="tt">${pEsc(t.title||'本期无简报')}</div>
       <div class="tf"><span>最近 <i>${pEsc(t.last||'—')}</i></span><span>采集 <i>${t.days}</i> 天</span><span>S/A <i>${t.S}/${t.A}</i></span><span>实体 <i>${t.ents}</i></span></div>
@@ -679,8 +801,8 @@ function renderOverview(){
 
   // 事件流：公司事件 + S 级信号合并
   const evs = [];
-  (P.timeline||[]).forEach(t=>evs.push({date:t['日期']||'', src:'公司', who:t['公司']||'', title:t['事件']||'', note:t['摘要']||'', url:t._url||''}));
-  SIGNALS.filter(s=>s.level==='S').slice(0,8).forEach(s=>evs.push({date:s.date, src:'S 级', who:s.theme_label, title:s.title, note:'', url:s.url, id:s.id}));
+  visibleEvents.forEach(t=>evs.push({date:t['日期']||'', src:'公司', who:t['公司']||'', title:t['事件']||'', note:t['摘要']||'', url:t._url||''}));
+  SIGNALS.filter(s=>(!th || s.theme===th) && s.level==='S').slice(0,8).forEach(s=>evs.push({date:s.date, src:'S 级', who:s.theme_label, title:s.title, note:'', url:s.url, id:s.id}));
   evs.sort((a,b)=> a.date<b.date?1:-1);
   let stream = '';
   for(const e of evs.slice(0,14)){
@@ -690,7 +812,7 @@ function renderOverview(){
   stream = stream || '<p class="sub">暂无事件。</p>';
 
   let trends = '';
-  for(const t of (P.trends||[])){
+  for(const t of visibleTrends){
     let pts='';
     for(const p of (t.points||[])) pts += `<div class="pt"><span class="kd">${pEsc(p.kind)}：</span>${pEsc(stripUrl(p.text))}${p.url?` <a href="${p.url}" target="_blank" rel="noopener">来源 ↗</a>`:''}</div>`;
     trends += `<div class="trend"><h3>${pEsc(t.title)}</h3>${pts}</div>`;
@@ -698,12 +820,12 @@ function renderOverview(){
   trends = trends || '<p class="sub">暂无趋势判断。</p>';
 
   let startups = '';
-  const suAll = suSorted();
+  const suAll = visibleStartups.slice().sort((a,b)=>suVal(b)-suVal(a));
   for(const s of suAll.slice(0,3)) startups += startupCard(s);
-  startups = startups || '<p class="sub">暂无潜力公司。</p>';
-  const suSecs = suSectors().length;
+  startups = startups || '<p class="sub">当前主题下暂无匹配的潜力公司；可清除筛选查看全量。</p>';
+  const suSecs = suSectors(suAll).length;
 
-  const watch = (P.watch||[]).map(w=>`<li>${pEsc(w.text)}${w.url?` <a href="${w.url}" target="_blank" rel="noopener">↗</a>`:''}</li>`).join('');
+  const watch = visibleWatch.map(w=>`<li>${pEsc(w.text)}${w.url?` <a href="${w.url}" target="_blank" rel="noopener">↗</a>`:''}</li>`).join('');
 
   contentEl.innerHTML = `<div class="dash">
     <div class="hero">
@@ -712,11 +834,12 @@ function renderOverview(){
       <p class="lede">${lede}</p>
       ${kpis}
     </div>
+    ${themeFilterBar(th)}
 
     <div class="chap" id="c1"><span class="no">01</span><h2>本期结论</h2><span class="hint">取自趋势判断，每条都挂原始证据</span></div>
     <div class="concl">${concl}</div>
 
-    <div class="chap" id="c2"><span class="no">02</span><h2>${THEME_LIST.length} 个主题的态势</h2><span class="hint">点卡片进入该主题：最新简报 + 历史 + 信号 + 实体</span></div>
+    <div class="chap" id="c2"><span class="no">02</span><h2>${th?themeLabel(th):THEME_LIST.length+' 个主题'}的态势</h2><span class="hint">点卡片进入该主题：最新简报 + 历史 + 信号 + 实体</span></div>
     <div class="tgrid">${tcards}</div>
 
     <div class="chap" id="c3"><span class="no">03</span><h2>最近发生了什么</h2><span class="hint">公司动作与 S 级信号混排，按日期倒序</span></div>
@@ -742,34 +865,40 @@ function renderOverview(){
   </div>`;
 
   contentEl.querySelectorAll('[data-theme]').forEach(el=>{
-    el.onclick = ()=>{ themeSel = el.dataset.theme; setMode('themes'); };
+    el.onclick = ()=>{ themeSel = el.dataset.theme; themeEl.value = themeSel; setMode('themes'); };
   });
   contentEl.querySelectorAll('[data-theme-go]').forEach(el=>{
-    el.onclick = ev=>{ ev.preventDefault(); themeSel = el.dataset.themeGo; setMode('themes'); };
+    el.onclick = ev=>{ ev.preventDefault(); themeSel = el.dataset.themeGo; themeEl.value = themeSel; setMode('themes'); };
   });
   contentEl.querySelectorAll('[data-go]').forEach(el=>{
     el.onclick = ev=>{ ev.preventDefault(); setMode(el.dataset.go); };
   });
+  bindClearTheme(contentEl);
   mainEl.scrollTop = 0;
 }
 
 function renderOverviewTree(){
-  const st = themeStats();
-  const days = new Set(DATA.filter(d=>d.kind==='daily').map(d=>d.key)).size;
+  const th = activeTheme();
+  const st = themeStats(th);
+  const days = new Set(DATA.filter(d=>d.kind==='daily'&&themeOK(d.theme)).map(d=>d.key)).size;
+  const trendRows=(PROGRESS.trends||[]).filter(t=>recordThemeMatches(t,th));
+  const eventRows=(PROGRESS.timeline||[]).filter(t=>companyThemeMatches(t['公司'],th)||recordThemeMatches(t,th));
+  const startupRows=(PROGRESS.startups||[]).filter(s=>startupThemeMatches(s,th));
+  const watchRows=(PROGRESS.watch||[]).filter(w=>recordThemeMatches(w,th));
   const anchors = [
-    ['c1','本期结论',(PROGRESS.trends||[]).slice(0,3).length],
-    ['c2',`${st.length} 个主题的态势`,st.length],
-    ['c3','最近发生了什么',(PROGRESS.timeline||[]).length],
-    ['c4','趋势推演',(PROGRESS.trends||[]).length],
-    ['c5','潜力公司',(PROGRESS.startups||[]).length],
-    ['c6','待观察',(PROGRESS.watch||[]).length],
+    ['c1','本期结论',trendRows.slice(0,3).length],
+    ['c2',`${th?themeLabel(th):st.length+' 个主题'}的态势`,st.length],
+    ['c3','最近发生了什么',eventRows.length],
+    ['c4','趋势推演',trendRows.length],
+    ['c5','潜力公司',startupRows.length],
+    ['c6','待观察',watchRows.length],
   ];
   let html = '<div class="sighead">本页目录</div>';
   anchors.forEach((a,i)=>{ html += `<div class="anchor" data-jump="${a[0]}"><span class="no">0${i+1}</span>${a[1]}<span class="tag" style="margin-left:auto">${a[2]}</span></div>`; });
   html += '<div class="sighead" style="margin-top:14px">下钻</div>';
   html += `<div class="anchor" data-go="companies">公司与模型<span class="tag" style="margin-left:auto">${allCompanies().length}</span></div>`;
   html += `<div class="anchor" data-go="themes">主题情报<span class="tag" style="margin-left:auto">${st.length}</span></div>`;
-  html += `<div class="anchor" data-go="entities">实体主线<span class="tag" style="margin-left:auto">${ENTITIES.length}</span></div>`;
+  html += `<div class="anchor" data-go="entities">实体主线<span class="tag" style="margin-left:auto">${visibleEntities().length}</span></div>`;
   html += `<div class="anchor" data-go="archive">归档<span class="tag" style="margin-left:auto">${days} 天</span></div>`;
   treeEl.innerHTML = html;
   treeEl.querySelectorAll('[data-jump]').forEach(el=>{
@@ -781,7 +910,7 @@ function renderOverviewTree(){
   treeEl.querySelectorAll('[data-go]').forEach(el=>{
     el.onclick = ()=> setMode(el.dataset.go);
   });
-  statEl.textContent = `总览 · ${DATA.length} 篇 · ${allCompanies().length} 家公司 · ${SIGNALS.length} 条 S/A`;
+  statEl.textContent = `总览 · ${DATA.filter(d=>themeOK(d.theme)).length} 篇 · ${allCompanies().length} 家公司 · ${SIGNALS.filter(s=>!th||s.theme===th).length} 条 S/A`;
 }
 
 // ---------------- 02 公司与模型 ----------------
@@ -792,13 +921,18 @@ function renderCompanies(){
     return;
   }
   const q = qstr();
+  const th = activeTheme();
   const groups = coGroups();
+  const visibleModels = (P.models||[]).filter(m=>companyThemeMatches(m['公司'],th) || recordThemeMatches(m,th));
+  const visibleEvents = (P.timeline||[]).filter(t=>companyThemeMatches(t['公司'],th) || recordThemeMatches(t,th));
+  const startupRows = suSorted().filter(s=>startupThemeMatches(s,th));
   let html = `<div class="dash"><div class="hero">
     <div class="kicker">公司与模型 · 档案 ${pEsc(P.date||'—')}</div>
     <h1>谁在把模型往前推</h1>
     <p class="lede">按赛道分组：同组公司并排放，参数、价格、上下文和发布节奏可以直接横向比。点左侧任意公司可只看一家；榜单名次不等于能力第一。</p>
-    ${kpiRow([{n:allCompanies().length,t:'在册厂商'},{n:(P.models||[]).length,t:'旗舰状态'},{n:(P.timeline||[]).length,t:'进展事件'},{n:(P.startups||[]).length,t:'潜力公司'}])}
-  </div>`;
+    ${kpiRow([{n:allCompanies().length,t:'在册厂商'},{n:visibleModels.length,t:'旗舰状态'},{n:visibleEvents.length,t:'进展事件'},{n:startupRows.length,t:'潜力公司'}])}
+  </div>
+  ${themeFilterBar(th)}`;
 
   html += `<div class="chips"><span class="chip${coGroup==='__all__'&&coFilter==='__all__'?' on':''}" data-g="__all__">全部赛道</span>` +
     groups.map(g=>`<span class="chip${coGroup===g.name?' on':''}" data-g="${pEsc(g.name)}">${pEsc(g.name)} ${g.members.length}</span>`).join('') + `</div>`;
@@ -821,7 +955,12 @@ function renderCompanies(){
     html += '</div>';
 
     const evs = [];
-    for(const c of mem) coEvents(c).forEach(t=>evs.push(t));
+    for(const c of mem){
+      const cThemes = entityThemesForName(c);
+      coEvents(c).forEach(t=>{
+        if(!th || cThemes.has(th) || recordThemeMatches(t,th)) evs.push(t);
+      });
+    }
     evs.sort((a,b)=> (a['日期']||'')<(b['日期']||'')?1:-1);
     if(evs.length){
       html += `<div class="grp-h" style="font-size:12.5px;margin:12px 0 6px">同赛道事件 <span>${evs.length} 条</span></div><ul class="hits">`;
@@ -832,17 +971,17 @@ function renderCompanies(){
       html += '</ul>';
     }
   }
-  if(!shown) html += '<p class="sub">无匹配公司。</p>';
+  if(!shown) html += `<div class="empty"><b>${th?`当前主题「${pEsc(themeLabel(th))}」下没有匹配的公司。`:'没有匹配公司。'}</b><p style="margin-top:8px">可清除主题筛选，或改用搜索关键词。</p></div>`;
 
   // 发布节奏（同一时间轴，只在未聚焦单家时给）
-  if(coFilter==='__all__' && (P.timeline||[]).length){
-    html += `<div class="chap"><span class="no">02</span><h2>发布节奏</h2><span class="hint">同一时间轴，一行一家公司</span></div>${laneBlock(P.timeline)}`;
+  if(coFilter==='__all__' && visibleEvents.length){
+    html += `<div class="chap"><span class="no">02</span><h2>发布节奏</h2><span class="hint">同一时间轴，一行一家公司</span></div>${laneBlock(visibleEvents)}`;
   }
 
   // 潜力公司（第9主题台账，按赛道分组）
-  const suRows = suSorted(), suSecs = suSectors();
+  const suSecs = suSectors(startupRows);
   html += `<div class="chap" id="co-startups"><span class="no">03</span><h2>潜力公司观察</h2>` +
-    `<span class="hint">在榜 ${suRows.length} 家 · 覆盖 ${suSecs.length} 个赛道 · <a href="#" data-theme-go="startups">完整台账与跟踪触发 ↗</a></span></div>`;
+    `<span class="hint">在榜 ${startupRows.length} 家 · 覆盖 ${suSecs.length} 个赛道 · <a href="#" data-theme-go="startups">完整台账与跟踪触发 ↗</a></span></div>`;
   for(const g of suSecs){
     html += `<div class="grp-h">${pEsc(g.name)} <span>${g.rows.length} 家</span></div><div class="scards">` +
       g.rows.map(startupCard).join('') + `</div>`;
@@ -853,22 +992,26 @@ function renderCompanies(){
     el.onclick = ()=>{ coGroup = el.dataset.g; coFilter='__all__'; renderTree(); renderCompanies(); };
   });
   contentEl.querySelectorAll('[data-theme-go]').forEach(el=>{
-    el.onclick = ev=>{ ev.preventDefault(); themeSel = el.dataset.themeGo; setMode('themes'); };
+    el.onclick = ev=>{ ev.preventDefault(); themeSel = el.dataset.themeGo; themeEl.value=themeSel; setMode('themes'); };
   });
+  bindClearTheme(contentEl);
   mainEl.scrollTop = 0;
 }
 
 function renderCompaniesTree(){
   const q = qstr();
+  const th = activeTheme();
   const groups = coGroups();
+  const filteredModels = c => coModels(c).filter(m=>companyThemeMatches(c,th)||recordThemeMatches(m,th));
+  const filteredEvents = c => coEvents(c).filter(t=>companyThemeMatches(c,th)||recordThemeMatches(t,th));
   let html = '<div class="sighead">赛道 → 公司</div>';
   html += `<div class="node${(coGroup==='__all__'&&coFilter==='__all__')?' active':''}" data-co="__all__">全部公司<span class="tag">${allCompanies().length}</span></div>`;
   for(const g of groups){
-    const mem = g.members.filter(c=>!q || c.toLowerCase().indexOf(q)>=0 || coModels(c).some(m=>[pGet(m,['旗舰模型'])].join(' ').toLowerCase().indexOf(q)>=0));
+    const mem = g.members.filter(c=>!q || c.toLowerCase().indexOf(q)>=0 || filteredModels(c).some(m=>[pGet(m,['旗舰模型'])].join(' ').toLowerCase().indexOf(q)>=0));
     if(!mem.length) continue;
     html += `<div class="grp"><div class="label" data-toggle>${pEsc(g.name)}<span class="tag">${mem.length}</span></div><div class="twig">`;
     for(const c of mem){
-      html += `<div class="node${coFilter===c?' active':''}" data-co="${pEsc(c)}">${pEsc(c)}<span class="tag">旗 ${coModels(c).length} · 事 ${coEvents(c).length}</span></div>`;
+      html += `<div class="node${coFilter===c?' active':''}" data-co="${pEsc(c)}">${pEsc(c)}<span class="tag">旗 ${filteredModels(c).length} · 事 ${filteredEvents(c).length}</span></div>`;
     }
     html += '</div></div>';
   }
@@ -879,12 +1022,50 @@ function renderCompaniesTree(){
   treeEl.querySelectorAll('[data-toggle]').forEach(el=>{
     el.onclick = ()=>{ const tw=el.nextElementSibling; if(tw) tw.style.display = tw.style.display==='none'?'block':'none'; };
   });
-  statEl.textContent = `公司与模型 · ${allCompanies().length} 家 · ${(PROGRESS.timeline||[]).length} 条事件`;
+  const eventCount = (PROGRESS.timeline||[]).filter(t=>companyThemeMatches(t['公司'],th)||recordThemeMatches(t,th)).length;
+  statEl.textContent = `公司与模型 · ${allCompanies().length} 家 · ${eventCount} 条事件`;
 }
 
 // ---------------- 03 主题情报 ----------------
+function renderThemesAll(){
+  const th = activeTheme();
+  const st = themeStats(th);
+  const cards = st.map(t=>`
+    <a class="tcard" href="#" data-theme="${t.key}">
+      <div class="th"><b>${pEsc(t.label)}</b><span>· ${t.docs} 篇</span></div>
+      <div class="tt">${pEsc(t.title||'本期暂无简报')}</div>
+      <div class="tf"><span>最近 <i>${pEsc(t.last||'—')}</i></span><span>采集 <i>${t.days}</i> 天</span><span>S/A <i>${t.S}/${t.A}</i></span><span>实体 <i>${t.ents}</i></span></div>
+    </a>`).join('');
+  contentEl.innerHTML = `<div class="dash">
+    <div class="hero">
+      <div class="kicker">主题情报 · 固定 9 个技术方向</div>
+      <h1>按技术纵深阅读各主题的最新闭环</h1>
+      <p class="lede">点任意卡片进入主题详情；卡片优先打开最新解读。左侧目录可在主题之间切换，顶部下拉可跨栏目筛选。</p>
+      ${kpiRow([{n:st.length,t:'当前主题数'},{n:st.reduce((a,x)=>a+x.docs,0),t:'情报篇数'},{n:st.reduce((a,x)=>a+x.days,0),t:'采集天数合计'}])}
+    </div>
+    ${themeFilterBar(th)}
+    <div class="chap"><span class="no">01</span><h2>${th?themeLabel(th):'全部主题'}</h2><span class="hint">最新简报、信号、实体与历史归档</span></div>
+    <div class="tgrid">${cards}</div>
+  </div>`;
+  contentEl.querySelectorAll('[data-theme]').forEach(el=>{
+    el.onclick = ev=>{
+      ev.preventDefault();
+      themeSel = el.dataset.theme;
+      themeEl.value = themeSel;
+      renderTree(); renderThemes();
+    };
+  });
+  bindClearTheme(contentEl);
+  mainEl.scrollTop = 0;
+}
 function renderThemes(){
-  const key = themeSel || TORDER[0];
+  const th = activeTheme();
+  if(th) themeSel = th;
+  if(!th) {
+    themeSel = '__all__';
+    return renderThemesAll();
+  }
+  const key = th;
   const t = tMeta(key);
   const st = themeStats().filter(x=>x.key===key)[0];
   const docs = DATA.filter(d=>d.theme===key).sort((a,b)=>{
@@ -894,7 +1075,7 @@ function renderThemes(){
   });
   const latest = docs[0];
   const sigs = SIGNALS.filter(s=>s.theme===key);
-  const ents = ENTITIES.filter(e=>e.themes.indexOf(key)>=0).sort((a,b)=>b.count-a.count);
+  const ents = ENTITIES.filter(e=>entityMatchesTheme(e,key)).sort((a,b)=>b.count-a.count);
 
   let hist = '';
   for(const d of docs.slice(1, 40)){
@@ -947,6 +1128,7 @@ function renderThemes(){
       <p class="lede">${pEsc((t.scope||'').replace(/\//g,' · '))}</p>
       ${isSU ? kpiRow([{n:st.docs,t:'情报篇数'},{n:st.days,t:'采集天数'},{n:st.last||'—',t:'最近采集'}]) : kpiRow([{n:st.docs,t:'情报篇数'},{n:st.days,t:'采集天数'},{n:st.last||'—',t:'最近采集'},{n:sigs.length,t:'S/A 信号'},{n:ents.length,t:'相关实体'}])}
     </div>
+    ${themeFilterBar(th)}
     ${suBoard}
     ${latest?`<div class="chap"><span class="no">0${nDoc}</span><h2>最新简报 · ${pEsc(latest.key)} ${pEsc(latest.subtype)}</h2><span class="hint">${SINGLE?'':`<a href="${latest.rel}" target="_blank" rel="noopener">打开原文件 ↗</a>`}</span></div>
       <div class="doc">${latest.html}</div>`
@@ -971,24 +1153,33 @@ function renderThemes(){
   contentEl.querySelectorAll('[data-ent]').forEach(el=>{
     el.onclick = ()=>{ entSel = el.dataset.ent; setMode('entities'); };
   });
+  bindClearTheme(contentEl);
   mainEl.scrollTop = 0;
 }
 
 function renderThemesTree(){
   const st = themeStats();
   const q = qstr();
+  const activeKey = activeTheme() || (themeSel==='__all__' ? '__all__' : themeSel) || TORDER[0];
   let html = `<div class="sighead">${st.length} 个主题 · 固定顺序<span class="ord" title="模型 → 算力 → 本体 → 接口 → 感知 → 连接 → 产业 → 开发 → 资本">按技术栈纵深排列（模型 → 资本）</span></div>`;
+  html += `<div class="node${activeKey==='__all__'?' active':''}" data-theme="__all__">全部主题<span class="tag">${DATA.filter(d=>themeOK(d.theme)).length}</span></div>`;
   for(const t of st){
     if(q && t.label.toLowerCase().indexOf(q)<0 && t.key.indexOf(q)<0) continue;
-    html += `<div class="node${(themeSel||TORDER[0])===t.key?' active':''}" data-theme="${t.key}" title="${pEsc(t.scope)}">` +
+    html += `<div class="node${activeKey===t.key?' active':''}" data-theme="${t.key}" title="${pEsc(t.scope)}">` +
       `${tNo(t.key)} ${pEsc(t.label)}<span class="tag">${t.docs} 篇</span></div>`;
   }
   treeEl.innerHTML = html;
   treeEl.querySelectorAll('[data-theme]').forEach(el=>{
-    el.onclick = ()=>{ themeSel = el.dataset.theme; renderTree(); renderThemes(); };
+    el.onclick = ()=>{
+      themeSel = el.dataset.theme;
+      themeEl.value = themeSel;
+      renderTree(); renderThemes();
+    };
   });
-  const st0 = st.filter(x=>x.key===(themeSel||TORDER[0]))[0] || st[0];
-  statEl.textContent = `主题情报 · ${st.length} 个主题 · 当前「${st0.label}」${st0.docs} 篇 · 最近 ${st0.last||'—'}`;
+  const st0 = activeKey==='__all__' ? null : st.filter(x=>x.key===activeKey)[0] || st[0];
+  statEl.textContent = st0
+    ? `主题情报 · ${st.length} 个主题 · 当前「${st0.label}」${st0.docs} 篇 · 最近 ${st0.last||'—'}`
+    : `主题情报 · ${st.length} 个主题 · 全部 ${DATA.filter(d=>themeOK(d.theme)).length} 篇`;
 }
 
 // ---------------- 04 实体主线 ----------------
@@ -1001,8 +1192,11 @@ function hitDays(e){
 
 function renderEntities(){
   const q = qstr();
+  const th = activeTheme();
+  const entities = visibleEntities();
+  if(entSel && !entities.some(x=>x.name===entSel)) entSel = null;
   const groups = {};
-  for(const e of ENTITIES){ (groups[e.group||'其他实体'] = groups[e.group||'其他实体']||[]).push(e); }
+  for(const e of entities){ (groups[e.group||'其他实体'] = groups[e.group||'其他实体']||[]).push(e); }
   const order = (NAV.entityGroups||[]).map(g=>g.name).concat(['其他实体']).filter(n=>groups[n]);
 
   if(entSel){
@@ -1024,11 +1218,15 @@ function renderEntities(){
   }
 
   let html = `<div class="dash"><div class="hero">
-    <div class="kicker">实体主线 · ${ENTITIES.length} 个观察实体</div>
+    <div class="kicker">实体主线 · ${entities.length} 个观察实体</div>
     <h1>谁在动、动了多少次、什么时候开始</h1>
     <p class="lede">把「实体」当主线而不是把文章当主线：同一家公司、机构或技术名词按赛道归组，点进去看它在时间上的完整轨迹。实体多来自 config.yaml 的观察清单。</p>
-    ${kpiRow(order.map(n=>({n:groups[n].length, t:n})))}</div>`;
+    ${kpiRow(order.map(n=>({n:groups[n].length, t:n})))}</div>
+    ${themeFilterBar(th)}`;
 
+  if(!order.length){
+    html += `<div class="empty"><b>${th?`当前主题「${pEsc(themeLabel(th))}」下没有实体。`:'没有匹配实体。'}</b><p style="margin-top:8px">可清除主题筛选，或更换搜索关键词。</p></div>`;
+  }
   for(const n of order){
     const list = groups[n].filter(e=>!q || e.name.toLowerCase().indexOf(q)>=0).sort((a,b)=>b.count-a.count);
     if(!list.length) continue;
@@ -1045,6 +1243,7 @@ function renderEntities(){
   contentEl.querySelectorAll('[data-ent]').forEach(el=>{
     el.onclick = ()=>{ entSel = el.dataset.ent; renderTree(); renderEntities(); };
   });
+  bindClearTheme(contentEl);
   mainEl.scrollTop = 0;
 }
 
@@ -1073,21 +1272,24 @@ function renderEntityProfile(e){
       </div>
       <p class="lede">下面按月份倒序列出它每一次被提到的上下文；点标题在右侧打开原文。</p>
     </div>
+    ${themeFilterBar(activeTheme())}
     ${hits||'<p class="sub">—</p>'}
   </div>`;
   contentEl.querySelectorAll('a[data-id]').forEach(a=>{
     a.onclick = ev=>{ ev.preventDefault(); openDoc(+a.dataset.id); };
   });
+  bindClearTheme(contentEl);
   mainEl.scrollTop = 0;
 }
 
 function renderEntitiesTree(){
   const q = qstr();
+  const entities = visibleEntities();
   const groups = {};
-  for(const e of ENTITIES){ (groups[e.group||'其他实体'] = groups[e.group||'其他实体']||[]).push(e); }
+  for(const e of entities){ (groups[e.group||'其他实体'] = groups[e.group||'其他实体']||[]).push(e); }
   const order = (NAV.entityGroups||[]).map(g=>g.name).concat(['其他实体']).filter(n=>groups[n]);
   let html = '<div class="sighead">赛道 → 实体</div>';
-  html += `<div class="node${entSel?'':' active'}" data-ent="__all__">全部赛道<span class="tag">${ENTITIES.length}</span></div>`;
+  html += `<div class="node${entSel?'':' active'}" data-ent="__all__">全部赛道<span class="tag">${entities.length}</span></div>`;
   for(const n of order){
     const list = groups[n].filter(e=>!q || e.name.toLowerCase().indexOf(q)>=0).sort((a,b)=>b.count-a.count);
     if(!list.length) continue;
@@ -1104,39 +1306,43 @@ function renderEntitiesTree(){
   treeEl.querySelectorAll('[data-toggle]').forEach(el=>{
     el.onclick = ()=>{ const tw=el.nextElementSibling; if(tw) tw.style.display = tw.style.display==='none'?'block':'none'; };
   });
-  statEl.textContent = entSel ? `实体档案 · ${entSel}` : `实体主线 · ${ENTITIES.length} 个实体 · ${order.length} 个赛道`;
+  statEl.textContent = entSel ? `实体档案 · ${entSel}` : `实体主线 · ${entities.length} 个实体 · ${order.length} 个赛道`;
 }
 
 // ---------------- 05 归档 ----------------
 function renderArchive(){
-  const days = Array.from(new Set(DATA.filter(d=>d.kind==='daily').map(d=>d.key))).sort().reverse().slice(0,36);
-  const weekly = DATA.filter(d=>d.kind==='weekly').sort((a,b)=> a.key<b.key?1:-1);
+  const th = activeTheme();
+  const archiveThemes = th ? [th] : TORDER;
+  const dailyAll = DATA.filter(d=>d.kind==='daily' && themeOK(d.theme));
+  const days = Array.from(new Set(dailyAll.map(d=>d.key))).sort().reverse().slice(0,36);
+  const weekly = DATA.filter(d=>d.kind==='weekly' && themeOK(d.theme)).sort((a,b)=> a.key<b.key?1:-1);
   // 某主题一条都没有 = 新启用、还没采过；用 — 与「断档的 ·」区分开，避免误判成漏跑
   const live = {};
-  TORDER.forEach(k=>{ live[k] = DATA.some(d=>d.kind==='daily' && d.theme===k); });
-  let head = '<tr><th>日期</th>' + TORDER.map(k=>`<th>${pEsc(tShort(k))}${live[k]?'':'<i>待采集</i>'}</th>`).join('') + '</tr>';
+  archiveThemes.forEach(k=>{ live[k] = dailyAll.some(d=>d.theme===k); });
+  let head = '<tr><th>日期</th>' + archiveThemes.map(k=>`<th>${pEsc(tShort(k))}${live[k]?'':'<i>待采集</i>'}</th>`).join('') + '</tr>';
   let rows = '';
   for(const day of days){
     rows += `<tr><td class="dt">${pEsc(day)}</td>`;
-    for(const k of TORDER){
+    for(const k of archiveThemes){
       if(!live[k]){ rows += '<td class="no">—</td>'; continue; }
-      const docs = DATA.filter(d=>d.kind==='daily' && d.key===day && d.theme===k);
+      const docs = dailyAll.filter(d=>d.key===day && d.theme===k);
       if(!docs.length){ rows += '<td class="no">·</td>'; continue; }
       const it = docs.filter(d=>d.subtype==='解读')[0] || docs[0];
       rows += `<td class="has" data-id="${it.id}" title="${pEsc(docs.map(d=>d.subtype).join(' + '))}">${docs.length>1?'●●':'●'}</td>`;
     }
     rows += '</tr>';
   }
-  const allDays = Array.from(new Set(DATA.filter(d=>d.kind==='daily').map(d=>d.key))).sort();
-  const full = allDays.filter(day=>TORDER.every(k=>DATA.some(d=>d.kind==='daily'&&d.key===day&&d.theme===k)));
+  const allDays = Array.from(new Set(dailyAll.map(d=>d.key))).sort();
+  const full = allDays.filter(day=>archiveThemes.every(k=>dailyAll.some(d=>d.key===day&&d.theme===k)));
 
   contentEl.innerHTML = `<div class="dash">
     <div class="hero">
       <div class="kicker">归档 · 覆盖矩阵</div>
       <h1>哪天、哪个主题有料，一眼看见</h1>
-      <p class="lede">行是采集日、列是 ${TORDER.length} 个固定主题；●● 为采集+解读齐备，● 为仅一份，· 为该日该主题漏跑，— 为该主题新启用尚未采集。这一页用来盯流水线是否漏跑，不是当索引用。共 ${allDays.length} 个采集日，其中 ${full.length} 天全主题齐全。</p>
-      ${kpiRow([{n:allDays.length,t:'采集日'},{n:full.length,t:'全主题齐全'},{n:DATA.filter(d=>d.kind==='daily').length,t:'每日篇数'},{n:weekly.length,t:'周报'}])}
+      <p class="lede">行是采集日、列是 ${archiveThemes.length} 个${th?'筛选主题':'固定主题'}；●● 为采集+解读齐备，● 为仅一份，· 为该日该主题漏跑，— 为该主题新启用尚未采集。这一页用来盯流水线是否漏跑，不是当索引用。共 ${allDays.length} 个采集日，其中 ${full.length} 天${th?'该主题有覆盖':'全主题齐全'}。</p>
+      ${kpiRow([{n:allDays.length,t:'采集日'},{n:full.length,t:th?'主题覆盖日':'全主题齐全'},{n:dailyAll.length,t:'每日篇数'},{n:weekly.length,t:'周报'}])}
     </div>
+    ${themeFilterBar(th)}
     <div class="chap"><span class="no">01</span><h2>每日 × 主题</h2><span class="hint">点 ● 打开当日该主题简报</span></div>
     <div class="mwrap"><table class="matrix"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
     <div class="chap"><span class="no">02</span><h2>周报</h2><span class="hint">${weekly.length} 篇</span></div>
@@ -1148,12 +1354,15 @@ function renderArchive(){
   contentEl.querySelectorAll('a[data-id]').forEach(a=>{
     a.onclick = ev=>{ ev.preventDefault(); openDoc(+a.dataset.id); };
   });
+  bindClearTheme(contentEl);
   mainEl.scrollTop = 0;
 }
 
 function renderArchiveTree(){
   const q = qstr();
-  const days = Array.from(new Set(DATA.filter(d=>d.kind==='daily').map(d=>d.key))).sort().reverse();
+  const th = activeTheme();
+  const archiveThemes = th ? [th] : TORDER;
+  const days = Array.from(new Set(DATA.filter(d=>d.kind==='daily' && themeOK(d.theme)).map(d=>d.key))).sort().reverse();
   const byMonth = {};
   for(const day of days) (byMonth[day.slice(0,7)] = byMonth[day.slice(0,7)]||[]).push(day);
   const fullTextLoading = q && !SEARCH_MAP;
@@ -1164,10 +1373,10 @@ function renderArchiveTree(){
   for(const m of Object.keys(byMonth).sort().reverse()){
     html += `<div class="grp"><div class="label" data-toggle>${pEsc(m)}<span class="tag">${byMonth[m].length} 天</span></div><div class="twig">`;
     for(const day of byMonth[m]){
-      const docs = DATA.filter(d=>d.kind==='daily'&&d.key===day && (!q || d.title.toLowerCase().indexOf(q)>=0 || searchText(d.id).indexOf(q)>=0));
+      const docs = DATA.filter(d=>d.kind==='daily'&&d.key===day && themeOK(d.theme) && (!q || d.title.toLowerCase().indexOf(q)>=0 || searchText(d.id).indexOf(q)>=0));
       if(!docs.length && q) continue;
       html += `<div class="node" data-toggle>${pEsc(day)}<span class="tag">${docs.length} 篇</span></div><div class="twig" style="display:none">`;
-      for(const k of TORDER){
+      for(const k of archiveThemes){
         const d = docs.filter(x=>x.theme===k).sort((a,b)=>a.subtype==='解读'?-1:1)[0];
         if(!d) continue;
         html += `<div class="node" data-id="${d.id}" title="${pEsc(d.title)}">${pEsc(tLabel(k))}<span class="tag">${pEsc(d.subtype)}</span></div>`;
@@ -1178,7 +1387,7 @@ function renderArchiveTree(){
   }
   treeEl.innerHTML = html;
   bindTreeNodes();
-  statEl.textContent = `归档 · ${days.length} 个采集日 · ${DATA.length} 篇`;
+  statEl.textContent = `归档 · ${days.length} 个采集日 · ${DATA.filter(d=>d.kind==='daily'&&themeOK(d.theme)).length} 篇`;
 }
 
 function bindTreeNodes(){
@@ -1250,12 +1459,14 @@ function projectInitials(name){
 }
 function filteredProjects(){
   const q = qstr();
+  const th = activeTheme();
   return PROJECTS.filter(p=>{
     if(projectStatus !== '__all__' && p.status !== projectStatus) return false;
+    if(th && !recordThemeMatches(p,th)) return false;
     if(!q) return true;
     const hay = [
       p.name,p.slug,p.summary,p.status,p.kind,p.api,p.updated,
-      ...(p.tags || [])
+      ...(p.tags || []), ...(p.themes || [])
     ].join(' ').toLowerCase();
     return hay.includes(q);
   });
@@ -1298,12 +1509,14 @@ function projectCard(p){
   </article>`;
 }
 function renderProjectTree(){
+  const th = activeTheme();
+  const themedProjects = PROJECTS.filter(p=>!th || recordThemeMatches(p,th));
   const counts = {
-    all: PROJECTS.length,
-    active: PROJECTS.filter(p=>p.status==='active').length,
-    beta: PROJECTS.filter(p=>p.status==='beta').length,
-    dev: PROJECTS.filter(p=>p.status==='dev').length,
-    archived: PROJECTS.filter(p=>p.status==='archived').length
+    all: themedProjects.length,
+    active: themedProjects.filter(p=>p.status==='active').length,
+    beta: themedProjects.filter(p=>p.status==='beta').length,
+    dev: themedProjects.filter(p=>p.status==='dev').length,
+    archived: themedProjects.filter(p=>p.status==='archived').length
   };
   const items = [
     ['all','全部项目'],['active','在线'],['beta','试用中'],['dev','开发中'],['archived','已归档']
@@ -1319,7 +1532,7 @@ function renderProjectTree(){
       renderTree(); renderMain();
     };
   });
-  statEl.textContent = `项目工坊 · ${PROJECTS.length} 个注册项目 · 在线 ${counts.active}`;
+  statEl.textContent = `项目工坊 · ${counts.all} 个当前主题项目 · 在线 ${counts.active}`;
 }
 function renderProjects(){
   const list = filteredProjects();
@@ -1350,7 +1563,8 @@ function renderProjects(){
       <p>字段说明见 <code>projects/README.md</code>。后端、GPU 推理和数据库不能直接运行在 GitHub Pages，需要单独部署 API 或 GPU 服务。</p>
     </div>`;
   }else if(!list.length){
-    body = `<div class="pempty"><h3>没有匹配的项目</h3><p>试试清空搜索词，或切换左侧项目状态。</p></div>`;
+    const th = activeTheme();
+    body = `<div class="pempty"><h3>没有匹配的项目</h3><p>${th?`当前主题「${pEsc(themeLabel(th))}」下没有已标注的项目；项目可在 registry.json 的 themes 字段填写主题 slug。`:'试试清空搜索词，或切换左侧项目状态。'}</p><p>也可以清除顶部主题筛选后查看全部项目。</p></div>`;
   }else{
     body = `<div class="pgrid">${list.map(projectCard).join('')}</div>`;
   }
@@ -1366,8 +1580,10 @@ function renderProjects(){
       <div class="pstat"><b>${backendCount}</b><span>需后端/API</span></div>
       <div class="pstat"><b>${updatedCount}</b><span>标注更新日期</span></div>
     </div>
+    ${themeFilterBar(activeTheme())}
     ${body}
   </div>`;
+  bindClearTheme(contentEl);
   mainEl.scrollTop = 0;
 }
 
@@ -1391,8 +1607,24 @@ function renderTree(){
 }
 
 const TABS = {overview:'tabOverview', companies:'tabCompanies', themes:'tabThemes', entities:'tabEntities', archive:'tabArchive', graph:'tabGraph', projects:null};
+function showRenderError(err){
+  console.error(err);
+  contentEl.style.display='';
+  crumbsEl.style.display='none';
+  contentEl.innerHTML = `<div class="empty">
+    <b>当前视图渲染失败。</b>
+    <p style="margin:8px 0">可以先切换到总览，或重试当前视图；若持续出现，请刷新页面并确认静态资源已完整加载。</p>
+    <button class="tab" type="button" id="retryCurrentView">重试当前视图</button>
+  </div>`;
+  const btn = document.getElementById('retryCurrentView');
+  if(btn) btn.onclick = ()=>setMode(mode);
+}
 function setMode(m){
   mode = m; current = null;
+  if(m==='themes'){
+    const th = activeTheme();
+    themeSel = th || '__all__';
+  }
   const isProjects = m === 'projects';
   document.body.classList.toggle('module-projects', isProjects);
   document.querySelectorAll('.module-switch .mbtn').forEach(b=>{
@@ -1440,7 +1672,12 @@ function setMode(m){
     gw.dataset.loading='';
     gw.style.display='none'; graphActive=false;
     contentEl.style.display=''; crumbsEl.style.display='none';
-    renderTree(); renderMain();
+    try {
+      renderTree();
+      renderMain();
+    } catch(err) {
+      showRenderError(err);
+    }
   }
 }
 document.getElementById('tabOverview').onclick = ()=> setMode('overview');
@@ -1484,8 +1721,19 @@ searchEl.oninput = async ()=>{
   renderTree(); renderMain();
 };
 themeEl.onchange = ()=>{
-  if(mode==='themes'){ themeSel = themeEl.value==='__all__'?null:themeEl.value; }
-  renderTree(); renderMain();
+  const th = themeEl.value === '__all__' ? null : themeEl.value;
+  themeSel = th || '__all__';
+  // 切主题后，旧主题下的公司分组、实体选中和详情会失效；重置到安全的列表态。
+  coFilter = '__all__';
+  coGroup = '__all__';
+  entSel = null;
+  if(mode==='graph') applyGlobalThemeToGraph();
+  try {
+    renderTree();
+    renderMain();
+  } catch(err) {
+    showRenderError(err);
+  }
 };
 window.addEventListener('hashchange', ()=>{
   const h = (location.hash||'').replace('#','');
@@ -1505,18 +1753,34 @@ const gThemes = document.getElementById('gThemes'),
       gSigs = document.getElementById('gSigs'),
       gReset = document.getElementById('gReset'),
       gLabels = document.getElementById('gLabels');
-// 细分主题勾选：按具体主题单独显隐
+// 细分主题勾选：按具体主题单独显隐。GRAPH 是按需加载的，控件必须在数据就绪后构建。
 const gThemeSub = document.getElementById('gThemeSub');
 const gThemeOn = {};
-GRAPH.nodes.filter(n=>n.type==='theme').forEach(n=>{ gThemeOn[n.meta.theme]=true; });
-Object.keys(gThemeOn).forEach(k=>{
-  const lab = (THEMES[k] && THEMES[k][0]) || k;
-  const cb = document.createElement('label');
-  cb.style.cssText='display:inline-flex;align-items:center;gap:2px;opacity:.92;white-space:nowrap';
-  cb.innerHTML = `<input type="checkbox" data-th="${k}" checked> ${lab}`;
-  cb.querySelector('input').onchange = ev=>{ gThemeOn[k]=ev.target.checked; reheat(0.1); };
-  gThemeSub.appendChild(cb);
-});
+let graphControlsBuilt = false;
+function buildGraphThemeControls(){
+  if(graphControlsBuilt || !GRAPH || !GRAPH.nodes) return;
+  graphControlsBuilt = true;
+  GRAPH.nodes.filter(n=>n.type==='theme').forEach(n=>{ gThemeOn[n.meta.theme]=true; });
+  Object.keys(gThemeOn).forEach(k=>{
+    const lab = (THEME_LIST.find(t=>t.key===k)?.label) || (THEMES[k] && THEMES[k][0]) || k;
+    const cb = document.createElement('label');
+    cb.style.cssText='display:inline-flex;align-items:center;gap:2px;opacity:.92;white-space:nowrap';
+    cb.innerHTML = `<input type="checkbox" data-th="${k}" checked> ${lab}`;
+    cb.querySelector('input').onchange = ev=>{ gThemeOn[k]=ev.target.checked; reheat(0.1); };
+    gThemeSub.appendChild(cb);
+  });
+}
+function applyGlobalThemeToGraph(){
+  if(!graphControlsBuilt) return;
+  const th = activeTheme();
+  Object.keys(gThemeOn).forEach(k=>{
+    gThemeOn[k] = !th || k===th;
+    const cb = gThemeSub.querySelector(`input[data-th="${k}"]`);
+    if(cb) cb.checked = gThemeOn[k];
+  });
+  if(gThemes) gThemes.checked = true;
+  if(gbuilt) reheat(0.1);
+}
 const canvas = document.getElementById('gcanvas'), gctx = canvas.getContext('2d'),
       gtip = document.getElementById('gtip');
 let DPR = 1, CW = 0, CH = 0;
@@ -1527,6 +1791,8 @@ window.addEventListener('resize', ()=>{ if(graphActive) resizeCanvas(); });
 
 function initGraph(){
   if(gbuilt) return;
+  buildGraphThemeControls();
+  applyGlobalThemeToGraph();
   gbuilt = true;
   // 用球面斐波那契在三维空间均匀撒点，再跑 3D 力学
   const G = Math.PI*(3-Math.sqrt(5));
@@ -1785,7 +2051,11 @@ const bootMode = (function(){
   try { const h=(location.hash||'').replace('#',''); return (h in TABS)?h:'overview'; }
   catch(e){ return 'overview'; }
 })();
-setMode(bootMode);
+try {
+  setMode(bootMode);
+} catch(err) {
+  showRenderError(err);
+}
 </script>
 </body>
 </html>
