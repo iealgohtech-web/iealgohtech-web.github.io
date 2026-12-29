@@ -86,6 +86,11 @@
   .doc code{background:var(--code);padding:2px 6px;border-radius:4px;font-family:Consolas,Menlo,monospace;font-size:13px}
   .doc pre{background:var(--code);padding:14px;border-radius:8px;overflow:auto}
   .doc pre code{background:none;padding:0}
+  .doc .math{color:inherit}
+  .doc .math-inline{display:inline-block;max-width:100%;overflow-x:auto;overflow-y:hidden;vertical-align:middle;padding:0 2px}
+  .doc .math-block{display:block;margin:.9em 0;overflow-x:auto;overflow-y:hidden;padding:4px 2px;text-align:center}
+  .doc .math .katex{font-size:1.08em}
+  .doc .math-block .katex-display{margin:0}
   .doc a{color:var(--accent)}
   .doc table{border-collapse:collapse;margin:14px 0;width:100%;font-size:13px}
   .doc th,.doc td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
@@ -266,6 +271,7 @@
     .dash{max-width:100%}
     .doc{max-width:100%;font-size:14px;line-height:1.75}
     .doc pre{overflow:auto}
+    .doc .math-block{font-size:13px;text-align:left}
     .doc table{display:block;overflow-x:auto;white-space:nowrap}
     .hero h1{font-size:19px;line-height:1.35}
     .hero .lede{font-size:13px}
@@ -359,7 +365,7 @@ const THEMES = JSON.parse(document.getElementById('themes').textContent);
 const NAV = JSON.parse(document.getElementById('nav').textContent);
 const PROGRESS = JSON.parse(document.getElementById('progress').textContent);
 const PROJECTS = JSON.parse(document.getElementById('projects').textContent);
-const BUILD_ID = '20261229142401';
+const BUILD_ID = '20261229152231';
 const DOC_CHUNK_SIZE = 20;
 const DOC_BASE = 'assets/docs';
 const SEARCH_ASSET = 'assets/search.' + BUILD_ID + '.js';
@@ -381,6 +387,74 @@ const statEl = document.getElementById('stat');
 const searchEl = document.getElementById('search');
 const themeEl = document.getElementById('theme');
 const mainEl = document.getElementById('main');
+
+// 公式渲染器只在正文确实包含公式时加载；首屏和普通新闻不会下载 KaTeX。
+let katexReady = null;
+function loadKatex(){
+  if(window.katex) return Promise.resolve();
+  if(katexReady) return katexReady;
+  const base = 'assets/vendor/katex/';
+  katexReady = new Promise((resolve, reject) => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = base + 'katex.min.css';
+    document.head.appendChild(link);
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = base + 'katex.min.js';
+    script.onload = () => window.katex ? resolve() : reject(new Error('KaTeX global missing'));
+    script.onerror = () => reject(new Error('KaTeX script load failed'));
+    document.head.appendChild(script);
+    setTimeout(() => reject(new Error('KaTeX load timeout')), 15000);
+  }).catch(err => {
+    katexReady = null;
+    throw err;
+  });
+  return katexReady;
+}
+function renderMathIn(root){
+  const scope = root || contentEl;
+  const nodes = Array.from(scope.querySelectorAll('.math[data-tex]:not([data-math-done])'));
+  if(!nodes.length) return Promise.resolve();
+  return loadKatex().then(() => {
+    nodes.forEach(el => {
+      if(el.dataset.mathDone) return;
+      const tex = el.dataset.tex || '';
+      try {
+        window.katex.render(tex, el, {
+          displayMode: el.dataset.display === '1',
+          throwOnError: false,
+          strict: 'ignore',
+          output: 'html'
+        });
+        el.dataset.mathDone = '1';
+      } catch(err) {
+        el.textContent = tex;
+        el.dataset.mathDone = '1';
+        el.dataset.mathError = '1';
+        console.warn('公式渲染失败，已保留原文：', tex, err);
+      }
+    });
+  }).catch(err => {
+    nodes.forEach(el => { el.dataset.mathError = '1'; });
+    console.warn('公式渲染器未加载，已保留 LaTeX 原文：', err);
+  });
+}
+let mathQueued = false;
+function scheduleMathRender(){
+  if(mathQueued) return;
+  mathQueued = true;
+  requestAnimationFrame(() => {
+    mathQueued = false;
+    renderMathIn(contentEl);
+  });
+}
+if('MutationObserver' in window){
+  new MutationObserver(scheduleMathRender).observe(contentEl, {
+    childList: true,
+    subtree: true
+  });
+}
 
 // 导航契约：主题固定顺序 / 公司赛道 / 实体赛道，全部来自 config.yaml
 const THEME_LIST = (NAV.themes && NAV.themes.length)
@@ -1160,6 +1234,7 @@ function renderThemes(){
     const fillLatest = html => {
       if(docEl && docEl.isConnected && docEl.dataset.docId === String(latest.id)){
         docEl.innerHTML = html || '<div class="empty"><b>正文暂未加载。</b><br>请刷新页面后重试；若使用本地 file:// 打开，也可改用本地静态服务器。</div>';
+        renderMathIn(docEl);
       }
     };
     if(docHtml(latest.id)){
