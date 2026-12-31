@@ -970,6 +970,140 @@
     .context-rail{border-bottom-color:var(--border)}
     .research-grid{grid-template-columns:1fr}
   }
+
+  /* ===== 手机/小平板紧凑首屏：品牌/菜单一行，搜索/主题一行 ===== */
+  @media(max-width:900px){
+    :root{--mobile-top-h:94px}
+    .app-topbar{
+      grid-template-columns:minmax(0,1fr);gap:8px;padding:9px 14px;min-height:0;height:auto;
+    }
+    .tb-brand{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+    .tb-brand .brand{flex:1 1 auto;min-width:0;gap:9px;margin:0}
+    .tb-brand .brand-mark{width:32px;height:32px;border-radius:9px;flex-basis:32px}
+    .brand-text{min-width:0}
+    .tb-brand b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .mobile-menu-btn{
+      display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;
+      width:auto!important;margin:0!important;padding:8px 12px!important;border-radius:999px!important;
+      font-size:12.5px!important;font-weight:800;white-space:nowrap;
+    }
+    .tb-filters{
+      display:grid!important;grid-template-columns:minmax(0,1fr) 178px;gap:9px;width:100%;min-width:0;
+    }
+    .search-box{height:36px}
+    #theme{height:36px;width:100%;max-width:none!important}
+    .theme-quickbar{top:var(--mobile-top-h)}
+    #graphWrap{
+      position:relative!important;inset:auto!important;
+      height:calc(100dvh - 150px);min-height:520px;border-radius:14px;
+    }
+    #graphWrap.analysis #gcanvas{top:0;bottom:0}
+  }
+
+  @media(max-width:640px){
+    :root{--mobile-top-h:88px}
+    html,body{font-size:13.5px}
+    #app{min-height:100vh}
+    .app-topbar{
+      position:sticky;top:0;z-index:60;grid-template-columns:minmax(0,1fr);
+      gap:7px;padding:8px 10px;min-height:0;height:auto;
+      background:rgba(10,17,32,.98)!important;backdrop-filter:blur(16px);
+    }
+    .tb-brand{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+    .tb-brand .brand{flex:1 1 auto;min-width:0;gap:8px;margin:0}
+    .tb-brand .brand-mark{width:30px;height:30px;border-radius:8px;font-size:10px;flex-basis:30px}
+    .brand-text{min-width:0}
+    .tb-brand b{display:block;font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .tb-brand small{display:none}
+    .mobile-menu-btn{
+      display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;
+      width:auto!important;margin:0!important;padding:7px 10px!important;border-radius:999px!important;
+      font-size:12px!important;line-height:1.2;font-weight:800;white-space:nowrap;
+      background:#17243a!important;border:1px solid #2c405f!important;color:#e7f0ff!important;
+    }
+    .mobile-menu-btn[aria-expanded="true"]{background:#24477d!important;border-color:#3b74c8!important}
+    .tb-filters{
+      display:grid!important;grid-template-columns:minmax(0,1fr) 108px;gap:7px;
+      width:100%;min-width:0;order:2;
+    }
+    .search-box{height:34px;border-radius:9px;padding:0 9px}
+    .search-box::before{font-size:15px;margin-right:6px}
+    #search{font-size:12.5px}
+    #theme{height:34px;min-width:0;width:100%;max-width:none!important;padding:0 7px!important;border-radius:9px;font-size:12px!important}
+    .global-results{top:calc(100% + 6px);max-height:62vh;border-radius:12px}
+
+    .app-workspace{display:block}
+    #side{border-bottom:1px solid var(--border)}
+    #top{padding:8px 10px 10px}
+    .primary-nav{gap:10px}
+    .nav-item{padding:9px 10px;font-size:13px}
+    .nav-children{margin-left:14px}
+    .context-rail{max-height:44vh}
+    #main{padding:14px 12px calc(34px + env(safe-area-inset-bottom));background:var(--bg)}
+    #crumbs{font-size:11px;line-height:1.55;margin-bottom:8px}
+    .hero{padding:0}
+    .hero .kicker{font-size:10.5px;letter-spacing:.1em}
+    .hero h1{font-size:22px!important;line-height:1.28;margin:6px 0 8px;letter-spacing:-.02em}
+    .hero .lede{font-size:12.5px;line-height:1.7;margin-bottom:8px}
+    .dash{max-width:100%}
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 6px}
+    .kpi{min-width:0;padding:11px 12px;border-radius:12px}
+    .kpi b{font-size:19px;line-height:1.2}
+    .kpi span{font-size:11.5px;line-height:1.35;display:block;margin-top:2px}
+    .chap{margin:20px 0 8px}
+    .chap h2{font-size:15px;line-height:1.35}
+    .chap .hint{font-size:11.5px}
+    .cards,.scards,.tgrid,.pgrid,.research-grid,.library-grid,.entity-grid,.pstats{
+      grid-template-columns:1fr!important;gap:10px;
+    }
+    .mcard,.scard,.tcard,.pcard,.research-card,.library-card,.entity-panel{padding:13px;border-radius:12px}
+    .research-toolbar{padding:10px;gap:8px;margin:12px 0 14px}
+    .research-toolbar input,.research-toolbar select,.filter-bar input,.filter-bar select{max-width:100%}
+    .object-tabs,.entity-tabs{
+      flex-wrap:nowrap;overflow-x:auto;width:100%;max-width:100%;padding:4px;
+      scrollbar-width:none;-webkit-overflow-scrolling:touch;
+    }
+    .object-tabs::-webkit-scrollbar,.entity-tabs::-webkit-scrollbar,.theme-quickbar::-webkit-scrollbar{display:none}
+    .object-tab,.entity-tab{flex:0 0 auto;padding:7px 11px;font-size:12px}
+    .theme-quickbar{
+      top:var(--mobile-top-h);margin:8px -12px 10px;padding:8px 12px;
+      border-left:0;border-right:0;border-radius:0;
+    }
+    .theme-quick{padding:6px 10px;font-size:11.5px}
+    .theme-detail{scroll-margin-top:var(--mobile-top-h)}
+    .theme-detail-title{font-size:20px!important;line-height:1.3}
+    .theme-detail .doc{padding:14px;border-radius:12px}
+    .doc h1{font-size:21px}.doc h2{font-size:17px;margin:22px 0 8px}.doc h3{font-size:15px}
+    .doc p,.doc li{font-size:13px;line-height:1.72}
+    .doc table,.matrix,.archive-table,.data-table{
+      display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;
+      border-radius:10px;
+    }
+    .doc th,.doc td,.matrix th,.matrix td,.archive-table th,.archive-table td{white-space:normal;word-break:break-word}
+    .archive-table{font-size:12px}
+    .compact-doc{grid-template-columns:1fr!important;padding:12px}
+    .compact-doc .theme{grid-row:auto}
+    .batch-bar{
+      left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));
+      width:auto;max-width:none;margin:12px 0 0;padding:9px 10px;gap:8px;border-radius:12px;
+    }
+    .batch-bar .tab{padding:7px 10px;font-size:12px}
+    #graphWrap{inset:8px;border-radius:12px}
+    #graphWrap.analysis #gcanvas{left:0;right:0;top:0;bottom:0}
+    .graph-side{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));max-height:56vh;width:auto;border-radius:14px}
+    .modal{padding:0}
+    #modal{padding:0}
+    #modal>div{margin:0!important;min-height:100vh;border-radius:0!important}
+    .toast{left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));width:auto;max-width:none;text-align:center}
+  }
+  @media(max-width:360px){
+    .app-topbar{padding-left:9px;padding-right:9px}
+    .tb-filters{grid-template-columns:minmax(0,1fr) 96px;gap:6px}
+    #theme{font-size:11.5px;padding:0 6px!important}
+    .mobile-menu-btn{padding:7px 9px!important}
+    .hero h1{font-size:20px}
+    .kpis{gap:7px}.kpi{padding:10px}
+  }
 </style>
 </head>
 <body>
@@ -978,7 +1112,8 @@
     <div class="tb-brand">
       <div class="brand">
         <div class="brand-mark">IE</div>
-        <div><b>IEAlgo Intelligence</b><small>AI 情报分析工作台</small></div>
+        <div class="brand-text"><b>IEAlgo Intelligence</b><small>AI 情报分析工作台</small></div>
+        <button id="navToggle" class="navbtn mobile-menu-btn" aria-expanded="false" type="button">目录 ▾</button>
       </div>
     </div>
     <div class="tb-filters">
@@ -1000,7 +1135,6 @@
   <div class="app-workspace">
   <aside id="side" aria-label="一级工作区">
     <div id="top">
-      <button id="navToggle" class="navbtn" aria-expanded="false" type="button">展开工作区 / 目录 ▾</button>
       <nav class="primary-nav" aria-label="主导航">
         <div class="nav-group">
           <div class="nav-label">工作区</div>
@@ -1130,7 +1264,7 @@ const THEMES = JSON.parse(document.getElementById('themes').textContent);
 const NAV = JSON.parse(document.getElementById('nav').textContent);
 const PROGRESS = JSON.parse(document.getElementById('progress').textContent);
 const PROJECTS = JSON.parse(document.getElementById('projects').textContent);
-const BUILD_ID = '20261230170527';
+const BUILD_ID = '20261231093926';
 const DOC_CHUNK_SIZE = 20;
 const DOC_BASE = 'assets/docs';
 const SEARCH_ASSET = 'assets/search.' + BUILD_ID + '.js';
@@ -1312,7 +1446,7 @@ const THEME_LIST = (NAV.themes && NAV.themes.length)
   ? NAV.themes
   : Object.keys(THEMES).map(k=>({key:k, label:(THEMES[k]||[k])[0], scope:(THEMES[k]||[])[1]||''}));
 const TORDER = THEME_LIST.map(t=>t.key);
-const SINGLE = false;
+const SINGLE = true;
 const CO_GROUPS = NAV.companyGroups || [];
 const EN_GROUPS = NAV.entityGroups || [];
 
@@ -3152,13 +3286,13 @@ function closeMobileNav(){
   if(!navToggleEl) return;
   document.body.classList.remove('nav-open');
   navToggleEl.setAttribute('aria-expanded','false');
-  navToggleEl.textContent = '展开工作区 / 目录 ▾';
+  navToggleEl.textContent = '目录 ▾';
 }
 if(navToggleEl){
   navToggleEl.onclick = ()=>{
     const open = document.body.classList.toggle('nav-open');
     navToggleEl.setAttribute('aria-expanded', open?'true':'false');
-    navToggleEl.textContent = open ? '收起工作区 / 目录 ▴' : '展开工作区 / 目录 ▾';
+    navToggleEl.textContent = open ? '收起 ▴' : '目录 ▾';
   };
   treeEl.addEventListener('click', ()=>{
     if(document.body.classList.contains('nav-open') && window.innerWidth<=900) closeMobileNav();
