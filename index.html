@@ -974,9 +974,33 @@
   /* ===== 手机/小平板紧凑首屏：品牌/菜单一行，搜索/主题一行 ===== */
   @media(max-width:900px){
     :root{--mobile-top-h:94px}
+    #app{padding-top:var(--mobile-top-h)}
     .app-topbar{
+      position:fixed;top:0;left:0;right:0;z-index:60;
       grid-template-columns:minmax(0,1fr);gap:8px;padding:9px 14px;min-height:0;height:auto;
     }
+    body.nav-open{overflow:hidden}
+    .mobile-nav-backdrop{
+      display:none;position:fixed;inset:var(--mobile-top-h) 0 0;z-index:40;
+      width:100%;border:0;background:rgba(2,6,23,.58);backdrop-filter:blur(2px);
+    }
+    body.nav-open .mobile-nav-backdrop{display:block}
+    body.nav-open #side{
+      position:fixed;top:var(--mobile-top-h);left:0;right:0;z-index:50;
+      width:100%;min-width:0;max-height:calc((100dvh - var(--mobile-top-h)) * .92);
+      overflow-y:auto;border-right:0;border-bottom:1px solid var(--border);
+      border-radius:0 0 16px 16px;box-shadow:0 22px 48px rgba(0,0,0,.34);
+    }
+    body.nav-open .context-rail{
+      position:fixed;left:0;right:0;bottom:0;z-index:50;width:100%;min-width:0;
+      max-height:calc((100dvh - var(--mobile-top-h)) * .46);
+      border-right:0;border-top:1px solid var(--border);border-radius:16px 16px 0 0;
+      box-shadow:0 -18px 42px rgba(0,0,0,.28);
+    }
+    body.nav-open:has(.context-rail:not(.is-hidden)) #side{
+      max-height:calc((100dvh - var(--mobile-top-h)) * .50);
+    }
+    body:not(.nav-open) #top{padding-top:0;padding-bottom:0;border-bottom:0}
     .tb-brand{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
     .tb-brand .brand{flex:1 1 auto;min-width:0;gap:9px;margin:0}
     .tb-brand .brand-mark{width:32px;height:32px;border-radius:9px;flex-basis:32px}
@@ -993,6 +1017,8 @@
     .search-box{height:36px}
     #theme{height:36px;width:100%;max-width:none!important}
     .theme-quickbar{top:var(--mobile-top-h)}
+    #main{overflow:visible}
+    .mwrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
     #graphWrap{
       position:relative!important;inset:auto!important;
       height:calc(100dvh - 150px);min-height:520px;border-radius:14px;
@@ -1003,9 +1029,9 @@
   @media(max-width:640px){
     :root{--mobile-top-h:88px}
     html,body{font-size:13.5px}
-    #app{min-height:100vh}
+    #app{min-height:100vh;padding-top:var(--mobile-top-h)}
     .app-topbar{
-      position:sticky;top:0;z-index:60;grid-template-columns:minmax(0,1fr);
+      position:fixed;top:0;left:0;right:0;z-index:60;grid-template-columns:minmax(0,1fr);
       gap:7px;padding:8px 10px;min-height:0;height:auto;
       background:rgba(10,17,32,.98)!important;backdrop-filter:blur(16px);
     }
@@ -1079,7 +1105,11 @@
       display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;
       border-radius:10px;
     }
+    .doc table{min-width:560px}
+    .matrix{min-width:780px}
+    .archive-table,.data-table{min-width:720px}
     .doc th,.doc td,.matrix th,.matrix td,.archive-table th,.archive-table td{white-space:normal;word-break:break-word}
+    .doc th,.matrix th,.archive-table th,.data-table th{white-space:nowrap}
     .archive-table{font-size:12px}
     .compact-doc{grid-template-columns:1fr!important;padding:12px}
     .compact-doc .theme{grid-row:auto}
@@ -1107,6 +1137,7 @@
 </style>
 </head>
 <body>
+<button id="mobileNavBackdrop" class="mobile-nav-backdrop" type="button" aria-label="关闭导航" hidden></button>
 <div id="app">
   <header class="app-topbar">
     <div class="tb-brand">
@@ -1264,7 +1295,7 @@ const THEMES = JSON.parse(document.getElementById('themes').textContent);
 const NAV = JSON.parse(document.getElementById('nav').textContent);
 const PROGRESS = JSON.parse(document.getElementById('progress').textContent);
 const PROJECTS = JSON.parse(document.getElementById('projects').textContent);
-const BUILD_ID = '20261231093926';
+const BUILD_ID = '20261231095421';
 const DOC_CHUNK_SIZE = 20;
 const DOC_BASE = 'assets/docs';
 const SEARCH_ASSET = 'assets/search.' + BUILD_ID + '.js';
@@ -1286,6 +1317,31 @@ const statEl = document.getElementById('stat');
 const searchEl = document.getElementById('search');
 const themeEl = document.getElementById('theme');
 const mainEl = document.getElementById('main');
+
+// 手机端正文由 window 滚动，而桌面端由 #main 滚动。
+// 现有渲染逻辑统一写 mainEl.scrollTop，这里把它映射到真实滚动容器，
+// 避免切换长栏目后仍停留在上一个栏目的中部。
+(function syncMobileMainScrollTop(){
+  const scrollProto = Element.prototype || HTMLElement.prototype;
+  const nativeDesc = Object.getOwnPropertyDescriptor(scrollProto, 'scrollTop');
+  if(!mainEl || !nativeDesc || !nativeDesc.get || !nativeDesc.set) return;
+  Object.defineProperty(mainEl, 'scrollTop', {
+    configurable: true,
+    enumerable: true,
+    get(){
+      if(window.matchMedia('(max-width:900px)').matches) return window.scrollY || 0;
+      return nativeDesc.get.call(mainEl);
+    },
+    set(value){
+      const top = Number(value) || 0;
+      if(window.matchMedia('(max-width:900px)').matches){
+        window.scrollTo({top, behavior:'auto'});
+      }else{
+        nativeDesc.set.call(mainEl, top);
+      }
+    }
+  });
+})();
 
 // 本机研究资产：收藏与浏览历史仅保存在当前浏览器，不代表跨设备云同步。
 const FAV_KEY = 'iealgo.favorites.v1';
@@ -3198,6 +3254,9 @@ function showRenderError(err){
 }
 function setMode(m){
   mode = m; current = null;
+  if(window.matchMedia('(max-width:900px)').matches && typeof closeMobileNav==='function'){
+    closeMobileNav();
+  }
   if(typeof hideGlobalResults==='function') hideGlobalResults();
   if(m==='themes'){
     const th = activeTheme();
@@ -3263,6 +3322,9 @@ function setMode(m){
       showRenderError(err);
     }
   }
+  if(window.matchMedia('(max-width:900px)').matches){
+    requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'auto'}));
+  }
 }
 document.getElementById('tabOverview').onclick = ()=> setMode('overview');
 document.getElementById('tabCompanies').onclick = ()=> setMode('companies');
@@ -3282,24 +3344,42 @@ const projCountNavEl = document.getElementById('projCountNav');
 if(projCountNavEl) projCountNavEl.textContent = String((PROJECTS||[]).length);
 // 窄屏：工作区和目录默认折叠，点按钮展开；选中任一条目后自动收起，把屏幕还给正文
 const navToggleEl = document.getElementById('navToggle');
+const mobileNavBackdropEl = document.getElementById('mobileNavBackdrop');
 function closeMobileNav(){
-  if(!navToggleEl) return;
   document.body.classList.remove('nav-open');
+  if(mobileNavBackdropEl) mobileNavBackdropEl.hidden = true;
+  if(!navToggleEl) return;
   navToggleEl.setAttribute('aria-expanded','false');
   navToggleEl.textContent = '目录 ▾';
 }
+function openMobileNav(){
+  document.body.classList.add('nav-open');
+  if(mobileNavBackdropEl) mobileNavBackdropEl.hidden = false;
+  if(navToggleEl){
+    navToggleEl.setAttribute('aria-expanded','true');
+    navToggleEl.textContent = '收起 ▴';
+  }
+}
 if(navToggleEl){
   navToggleEl.onclick = ()=>{
-    const open = document.body.classList.toggle('nav-open');
-    navToggleEl.setAttribute('aria-expanded', open?'true':'false');
-    navToggleEl.textContent = open ? '收起 ▴' : '目录 ▾';
+    if(document.body.classList.contains('nav-open')) closeMobileNav();
+    else openMobileNav();
   };
-  treeEl.addEventListener('click', ()=>{
-    if(document.body.classList.contains('nav-open') && window.innerWidth<=900) closeMobileNav();
+  if(mobileNavBackdropEl) mobileNavBackdropEl.addEventListener('click', closeMobileNav);
+  document.addEventListener('keydown', e=>{
+    if(e.key==='Escape' && document.body.classList.contains('nav-open')) closeMobileNav();
   });
+  // 正文节点会 stopPropagation，所以在捕获阶段判断；日期分组展开不应关闭目录。
+  treeEl.addEventListener('click', ev=>{
+    if(ev.target.closest('.node[data-id]') &&
+       document.body.classList.contains('nav-open') &&
+       window.innerWidth<=900){
+      closeMobileNav();
+    }
+  }, true);
   document.querySelectorAll('.primary-nav [data-nav-mode]').forEach(btn=>{
     btn.addEventListener('click', ()=>{
-      if(window.innerWidth<=900) setTimeout(closeMobileNav, 0);
+      if(window.innerWidth<=900) closeMobileNav();
     });
   });
 }
